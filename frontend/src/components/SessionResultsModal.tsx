@@ -44,16 +44,17 @@ export default function SessionResultsModal({ isOpen, onClose, sessionId }: Resu
     };
   }, [isOpen, sessionId, t]);
 
-  // Thống kê nhanh (quy đổi về thang điểm 10)
+  // Thống kê nhanh (quy đổi về thang điểm 10, bỏ qua bài đang chờ chấm QUEUED)
   const stats = useMemo(() => {
-    if (results.length === 0) return { avg: 0, passRate: 0, highest: 0 };
-    const totalScore = results.reduce((acc, r) => acc + (r.score || 0), 0);
-    const totalMax = results.reduce((acc, r) => acc + (r.maxScore || 1), 0);
+    const graded = results.filter((r) => r.status !== 'QUEUED' && (r.maxScore || 0) > 0);
+    if (graded.length === 0) return { avg: 0, passRate: 0, highest: 0 };
+    const totalScore = graded.reduce((acc, r) => acc + (r.score || 0), 0);
+    const totalMax = graded.reduce((acc, r) => acc + r.maxScore, 0);
     const avg = Number(((totalScore / totalMax) * 10).toFixed(1));
-    const passCount = results.filter((r) => r.score >= (r.maxScore / 2)).length;
-    const passRate = Math.round((passCount / results.length) * 100);
+    const passCount = graded.filter((r) => r.score >= r.maxScore / 2).length;
+    const passRate = Math.round((passCount / graded.length) * 100);
     const highest = Number(
-      Math.max(...results.map((r) => ((r.score || 0) / (r.maxScore || 1)) * 10)).toFixed(1)
+      Math.max(...graded.map((r) => ((r.score || 0) / r.maxScore) * 10)).toFixed(1)
     );
     return { avg, passRate, highest };
   }, [results]);
@@ -230,15 +231,21 @@ export default function SessionResultsModal({ isOpen, onClose, sessionId }: Resu
                         <td className="p-3 font-bold text-slate-900">{res.name}</td>
                         <td className="p-3 text-slate-500 font-mono text-[11px]">{res.email || res.candidateEmail}</td>
                         <td className="p-3 text-center">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-block border ${
-                              res.score >= (res.maxScore / 2)
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'
-                            }`}
-                          >
-                            {res.score} / {res.maxScore}
-                          </span>
+                          {res.status === 'QUEUED' ? (
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-block border bg-amber-50 text-amber-700 border-amber-200">
+                              {t('exam_grading_in_progress')}
+                            </span>
+                          ) : (
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-block border ${
+                                res.maxScore > 0 && res.score >= res.maxScore / 2
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                              }`}
+                            >
+                              {res.score} / {res.maxScore}
+                            </span>
+                          )}
                         </td>
                         <td className="p-3 text-center text-slate-600 font-medium">
                           {res.correctCount} / {res.totalQuestions}

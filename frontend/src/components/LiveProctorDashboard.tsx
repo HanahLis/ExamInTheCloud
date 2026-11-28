@@ -75,16 +75,18 @@ export const LiveProctorDashboard = ({
   useEffect(() => {
     if (!autoRefresh) return;
     const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          onRefresh();
-          return 5;
-        }
-        return prev - 1;
-      });
+      setCountdown((prev) => (prev <= 0 ? 0 : prev - 1));
     }, 1000);
     return () => clearInterval(timer);
-  }, [autoRefresh, onRefresh]);
+  }, [autoRefresh]);
+
+  useEffect(() => {
+    if (!autoRefresh || countdown > 0) return;
+    setCountdown(5);
+    void Promise.resolve(onRefresh()).catch((err) => {
+      console.warn('[Proctor] Auto-refresh error:', err);
+    });
+  }, [autoRefresh, countdown, onRefresh]);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -102,7 +104,7 @@ export const LiveProctorDashboard = ({
   const [pinNotice, setPinNotice] = useState<string | null>(null);
 
   const handleCopyPin = (pin: string) => {
-    navigator.clipboard.writeText(pin);
+    navigator.clipboard?.writeText(pin)?.catch(() => {});
     setPinNotice(t('sess_copied_room_password') + ' ' + pin);
     setTimeout(() => setPinNotice(null), 3000);
   };
@@ -114,11 +116,15 @@ export const LiveProctorDashboard = ({
       alert('Mật khẩu phòng thi phải gồm đúng 6 chữ số!');
       return;
     }
-    await updateSessionDetails(activeSession.id, { roomPassword: cleanPin });
-    await onRefresh();
-    setShowEditPinModal(false);
-    setPinNotice(`Đã đổi mật khẩu phòng thi thành: ${cleanPin}`);
-    setTimeout(() => setPinNotice(null), 4000);
+    try {
+      await updateSessionDetails(activeSession.id, { roomPassword: cleanPin });
+      await onRefresh();
+      setShowEditPinModal(false);
+      setPinNotice(`Đã đổi mật khẩu phòng thi thành: ${cleanPin}`);
+      setTimeout(() => setPinNotice(null), 4000);
+    } catch (err: any) {
+      alert(`Không thể đổi mật khẩu phòng thi: ${err?.response?.data?.error || err?.message || err}`);
+    }
   };
 
   // 5. Quản lý Thí sinh khẩn cấp (Emergency Add Candidate)
@@ -144,23 +150,27 @@ export const LiveProctorDashboard = ({
     }
 
     const updated = [...currentEmails, emailToAdd];
-    if (onUpdateSessionCandidates) {
-      await onUpdateSessionCandidates(activeSession.id, updated);
-    } else {
-      await updateSessionDetails(activeSession.id, { candidateEmails: updated });
+    try {
+      if (onUpdateSessionCandidates) {
+        await onUpdateSessionCandidates(activeSession.id, updated);
+      } else {
+        await updateSessionDetails(activeSession.id, { candidateEmails: updated });
+      }
+
+      addSecurityEvent({
+        level: 'SUCCESS',
+        type: 'PROCTOR_ACTION',
+        message: `Giám thị đã bổ sung khẩn cấp thí sinh ${emailToAdd} vào ca thi #${activeSession.id}.`,
+        candidateEmail: emailToAdd,
+      });
+
+      setSelectedAddEmail('');
+      setCustomAddEmail('');
+      setShowAddCandModal(false);
+      await onRefresh();
+    } catch (err: any) {
+      alert(`Không thể bổ sung thí sinh: ${err?.response?.data?.error || err?.message || err}`);
     }
-
-    addSecurityEvent({
-      level: 'SUCCESS',
-      type: 'PROCTOR_ACTION',
-      message: `Giám thị đã bổ sung khẩn cấp thí sinh ${emailToAdd} vào ca thi #${activeSession.id}.`,
-      candidateEmail: emailToAdd,
-    });
-
-    setSelectedAddEmail('');
-    setCustomAddEmail('');
-    setShowAddCandModal(false);
-    await onRefresh();
   };
 
   // 6. Xử lý mở khóa định thiết bị (Unlock Device Token)
@@ -494,7 +504,7 @@ export const LiveProctorDashboard = ({
                   {new Date(activeSession.startTime).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })} – {new Date(activeSession.endTime).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })}
                 </span>
                 <div className="flex items-center gap-2">
-                  {onUpdateSessionStatus && (
+                  {onUpdateSessionStatus && user.groups.some((g) => ['Admin', 'Organizer'].includes(g)) && (
                     currentStatus === 'RUNNING' ? (
                       <button
                         type="button"
@@ -656,20 +666,21 @@ export const LiveProctorDashboard = ({
                     <div className="flex items-start gap-3">
                       {/* Ảnh thẻ thí sinh */}
                       <div className="relative shrink-0">
-                        {c.faceImageUrl ? (
-                          <img
-                            src={c.faceImageUrl}
-                            alt={c.name}
-                            className="w-11 h-13 rounded-lg object-cover border border-slate-200 bg-slate-100"
-                            onError={(e) => {
-                              (e.target as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <div className="w-11 h-13 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 font-medium text-xs">
-                            {c.name.trim().charAt(0).toUpperCase() || '?'}
-                          </div>
-                        )}
+                        <div className="relative w-11 h-13 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden text-slate-400 font-medium text-xs">
+                          <span>
+                            {c.name.trim().split(/\s+/).slice(-2).map((w) => w.charAt(0)).join('').toUpperCase() || '?'}
+                          </span>
+                          {c.faceImageUrl && (
+                            <img
+                              src={c.faceImageUrl}
+                              alt={c.name}
+                              className="absolute inset-0 w-full h-full object-cover"
+                              onError={(e) => {
+                                (e.target as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                          )}
+                        </div>
                         {c.isLocked && (
                           <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center" title="Đã khóa thiết bị">
                             <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

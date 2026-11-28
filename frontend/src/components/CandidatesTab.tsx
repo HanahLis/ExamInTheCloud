@@ -1,4 +1,4 @@
-import { useRef, useState, useMemo, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useMemo, type FormEvent } from 'react';
 import { uploadFaceImage } from '../services/s3Service';
 import type { Candidate } from '../services/apiService';
 import { useTranslation } from '../locales/i18nContext';
@@ -33,7 +33,16 @@ export const CandidatesTab = ({
   const [showAddForm, setShowAddForm] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    return () => {
+      if (facePreview) URL.revokeObjectURL(facePreview);
+    };
+  }, [facePreview]);
+
   const handleImageChange = (file: File | null) => {
+    if (facePreview) {
+      URL.revokeObjectURL(facePreview);
+    }
     setFaceImage(file);
     if (file) {
       const url = URL.createObjectURL(file);
@@ -229,7 +238,7 @@ export const CandidatesTab = ({
 
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t('cand_table_avatar')} {t('cand_avatar_hint')} *
+                {t('cand_avatar_hint')} *
               </label>
               <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
                 <input

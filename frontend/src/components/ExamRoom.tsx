@@ -45,6 +45,7 @@ export const ExamRoom = ({ sessionId, currentUserEmail = '', isOrganizer = false
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [capturedBlob, setCapturedBlob] = useState<Blob | null>(null);
   const [isMirrored, setIsMirrored] = useState(false);
@@ -84,6 +85,15 @@ export const ExamRoom = ({ sessionId, currentUserEmail = '', isOrganizer = false
         if (!isMounted) return;
         setSession(s);
         setCandidates(s.candidates || []);
+
+        const endMs = s.endTime ? new Date(s.endTime).getTime() : NaN;
+        const remainingSec = Number.isFinite(endMs) ? Math.floor((endMs - Date.now()) / 1000) : NaN;
+        const fallbackSec = ((s as any).durationMinutes || 45) * 60;
+        if (Number.isFinite(remainingSec) && remainingSec > 0 && remainingSec <= 24 * 3600) {
+          setTimeLeft(remainingSec);
+        } else {
+          setTimeLeft(fallbackSec);
+        }
 
         let effectiveEmail = candidateEmail;
         if (currentUserEmail && !isOrganizer) {
@@ -236,17 +246,23 @@ export const ExamRoom = ({ sessionId, currentUserEmail = '', isOrganizer = false
   };
 
   const startCamera = async () => {
+    setCameraError(null);
     try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('NO_MEDIA_DEVICES');
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: 640, height: 480, facingMode: 'user' },
       });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        videoRef.current.play();
+        await videoRef.current.play();
         setCameraActive(true);
       }
     } catch {
-      alert(t('alert_camera_error'));
+      const msg = t('alert_camera_error');
+      setCameraError(msg);
+      alert(msg);
     }
   };
 
@@ -766,6 +782,12 @@ export const ExamRoom = ({ sessionId, currentUserEmail = '', isOrganizer = false
                 </svg>
                 <span>{t('exam_camera_only_notice')}</span>
               </div>
+
+              {cameraError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-[11px] text-rose-700 font-medium text-left">
+                  {cameraError}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1047,7 +1069,7 @@ export const ExamRoom = ({ sessionId, currentUserEmail = '', isOrganizer = false
               </p>
               <p>
                 <span className="text-slate-400">{t('exam_submitted_at')}</span>{' '}
-                {new Date(submitResult.submittedAt).toLocaleString('vi-VN')}
+                {new Date(submitResult.submittedAt).toLocaleString(dateLocale)}
               </p>
             </div>
           </div>

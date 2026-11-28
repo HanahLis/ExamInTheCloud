@@ -197,6 +197,8 @@ export default function App() {
   };
 
   const openExamRoom = (sessionId: string) => {
+    setShowOrganizerLogin(false);
+    setCandidateAuthEmail(sessionStorage.getItem(`cloudexam_auth_${sessionId}`) || '');
     setActiveExamSessionId(sessionId);
     setActiveTab('exam_test');
     const path = `/exam?sessionId=${encodeURIComponent(sessionId)}`;
@@ -331,22 +333,28 @@ export default function App() {
       const route = parseRouteFromUrl();
       setActiveTab(route.tab);
       setActiveExamSessionId(route.examId);
+      setShowOrganizerLogin(false);
+      setCandidateAuthEmail(
+        route.examId ? sessionStorage.getItem(`cloudexam_auth_${route.examId}`) || '' : ''
+      );
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Tự động gán endpoint URL rõ ràng ngay khi vào trang nếu URL đang ở "/"
+  // Tự động gán endpoint URL rõ ràng khi đã đăng nhập mà URL đang ở "/" (giữ nguyên query string nếu có)
   useEffect(() => {
+    if (!loggedIn && !activeExamSessionId) return;
     if (window.location.pathname === '/' || window.location.pathname === '') {
       let path = '/questions';
       if (activeExamSessionId) path = `/exam?sessionId=${encodeURIComponent(activeExamSessionId)}`;
       else if (activeTab === 'candidates') path = '/candidates';
       else if (activeTab === 'session') path = '/sessions';
       else if (activeTab === 'exam_test') path = '/exam';
+      else if (window.location.search) path = `/questions${window.location.search}`;
       window.history.replaceState({ tab: activeTab }, '', path);
     }
-  }, [activeTab, activeExamSessionId]);
+  }, [loggedIn, activeTab, activeExamSessionId]);
 
   useEffect(() => {
     if (loggedIn) {
@@ -387,7 +395,13 @@ export default function App() {
               sessionStorage.setItem(`cloudexam_auth_${activeExamSessionId}`, candEmail);
               setCandidateAuthEmail(candEmail);
             }}
-            onSwitchToOrganizer={() => setShowOrganizerLogin(true)}
+            onSwitchToOrganizer={() => {
+              if (loggedIn) {
+                exitExamRoom();
+              } else {
+                setShowOrganizerLogin(true);
+              }
+            }}
             countryLanguageBar={<CountryLanguageBar />}
           />
         );
@@ -421,6 +435,9 @@ export default function App() {
       if (!cleanEmail || !loginPassword.trim()) {
         return alert(t('alert_enter_email_password'));
       }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return alert(t('alert_enter_email_password'));
+      }
       setLoginLoading(true);
       try {
         await loginWithCognitoPassword(cleanEmail, loginPassword);
@@ -440,7 +457,12 @@ export default function App() {
         window.location.reload();
       } catch (err: any) {
         const msg = err?.message || '';
-        if (msg.includes('Mật khẩu không chính xác') || msg.includes('Incorrect password') || msg.includes('NotAuthorizedException')) {
+        const msgLower = msg.toLowerCase();
+        if (
+          msgLower.includes('mật khẩu không chính xác') ||
+          msgLower.includes('incorrect password') ||
+          msg.includes('NotAuthorizedException')
+        ) {
           let alertMsg = t('alert_incorrect_password');
           if (['laladoraema@gmail.com', 'annv@uet.vnu.edu.vn', 'duc.tm24@vnu.edu.vn'].includes(cleanEmail)) {
             alertMsg += '\n\n💡 Lưu ý: Mật khẩu mặc định của tài khoản mẫu trên AWS Cognito là: 12345678';
@@ -649,7 +671,7 @@ export default function App() {
                     </label>
                     <div className="relative">
                       <input
-                        type="email"
+                        type="text"
                         placeholder={t('login_email_placeholder')}
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}

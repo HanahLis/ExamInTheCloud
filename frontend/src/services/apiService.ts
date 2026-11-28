@@ -491,6 +491,7 @@ export const getSessions = async (): Promise<ExamSession[]> => {
   const data = res.data;
   const list = Array.isArray(data) ? data : data.items ?? [];
   return list.map((s: any) => ({
+    ...s,
     id: s.id,
     name: s.name || s.title || '',
     startTime: s.startTime || '',
@@ -498,8 +499,12 @@ export const getSessions = async (): Promise<ExamSession[]> => {
     status: resolveSessionStatus(s.status, s.startTime, s.endTime),
     questionIds: s.questionIds ?? [],
     candidateEmails: s.candidateEmails ?? [],
+    proctorEmails: s.proctorEmails ?? (s.proctorEmail ? [s.proctorEmail] : []),
+    proctorEmail: s.proctorEmail || s.proctorEmails?.[0] || '',
     roomPassword: s.roomPassword,
     lockedCandidates: s.lockedCandidates ?? {},
+    submissions: s.submissions ?? {},
+    draftSubmissions: s.draftSubmissions ?? {},
     link: s.link || `${typeof window !== 'undefined' ? window.location.origin : ''}/?exam=${s.id}`,
     createdAt: s.createdAt,
   }));
@@ -846,7 +851,7 @@ export const parseQuestionsFromRawText = (
       if (!block || block.length < 15) continue;
 
       const optRegex =
-        /(?:^|\n|\s+)(?:\(?([A-F])\)|\(?([A-F])[\.:\-\)]|\[([A-F])\])\s*(.*?)(?=(?:(?:^|\n|\s+)(?:\(?[A-F][\.:\-\)]|\([A-F]\)|\[[A-F]\])|\s*(?:đáp\s*án|đ\/a|correct\s*(?:answer|option)|answer|ans|key)|\Z))/gis;
+        /(?:^|\n|\s+)(?:\(?([A-F])\)|\(?([A-F])[.:\-)]|\[([A-F])\])\s*(.*?)(?=(?:(?:^|\n|\s+)(?:\(?[A-F][.:\-)]|\([A-F]\)|\[[A-F]\])|\s*(?:đáp\s*án|đ\/a|correct\s*(?:answer|option)|answer|ans|key)|$))/gis;
       const optMatches = Array.from(block.matchAll(optRegex));
 
       if (optMatches.length >= 2) {

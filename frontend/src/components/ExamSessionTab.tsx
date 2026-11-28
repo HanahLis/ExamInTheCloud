@@ -341,7 +341,7 @@ export const ExamSessionTab = ({
 
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">{t('sess_name_label')} *</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">{t('sess_name_label')}</label>
               <input
                 type="text"
                 value={name}
@@ -353,7 +353,7 @@ export const ExamSessionTab = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">{t('sess_start_time_label')} *</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">{t('sess_start_time_label')}</label>
                 <input
                   type="datetime-local"
                   value={startTime}
@@ -362,7 +362,7 @@ export const ExamSessionTab = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">{t('sess_end_time_label')} *</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">{t('sess_end_time_label')}</label>
                 <input
                   type="datetime-local"
                   value={endTime}
@@ -428,15 +428,26 @@ export const ExamSessionTab = ({
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer underline ml-1"
-                    onClick={() =>
-                      setSelectedQuestions(selectedQuestions.length === questions.length ? [] : questions.map((q) => q.id))
-                    }
-                  >
-                    {selectedQuestions.length === questions.length ? t('sess_deselect_all') : t('sess_select_all')}
-                  </button>
+                  {(() => {
+                    const visibleIds = displayGroups.flatMap((g) => g.questions.map((q) => q.id));
+                    const allVisibleSelected =
+                      visibleIds.length > 0 && visibleIds.every((id) => selectedQuestions.includes(id));
+                    return (
+                      <button
+                        type="button"
+                        className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer underline ml-1"
+                        onClick={() => {
+                          if (allVisibleSelected) {
+                            setSelectedQuestions((prev) => prev.filter((id) => !visibleIds.includes(id)));
+                          } else {
+                            setSelectedQuestions((prev) => Array.from(new Set([...prev, ...visibleIds])));
+                          }
+                        }}
+                      >
+                        {allVisibleSelected ? t('sess_deselect_all') : t('sess_select_all')}
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -753,7 +764,7 @@ export const ExamSessionTab = ({
                         type="button"
                         onClick={() => {
                           const pin = s.roomPassword || '';
-                          navigator.clipboard.writeText(pin);
+                          navigator.clipboard?.writeText(pin)?.catch(() => {});
                           alert(`${t('sess_copied_room_password')} ${pin}`);
                         }}
                         className="text-[10px] text-slate-500 hover:text-slate-900 underline cursor-pointer ml-1"
@@ -900,7 +911,7 @@ export const ExamSessionTab = ({
 
                     <button
                       onClick={() => {
-                        navigator.clipboard.writeText(examUrl);
+                        navigator.clipboard?.writeText(examUrl)?.catch(() => {});
                         alert(
                           `${t('sess_copied_link')}\n` +
                           `${t('exam_url_label')}: ${examUrl}` +
